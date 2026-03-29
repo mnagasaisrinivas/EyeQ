@@ -1,8 +1,10 @@
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ScanEye } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { HistoryCard } from '../components/HistoryCard'
 import { SectionHeader } from '../components/SectionHeader'
+import { fetchScans } from '../lib/api'
 import { useAppStore } from '../store/useAppStore'
 
 export const Route = createFileRoute('/history')({
@@ -13,8 +15,15 @@ type SortBy = 'date' | 'name' | 'result'
 
 function HistoryPage() {
   const navigate = useNavigate()
-  const history = useAppStore((state) => state.history)
+  const fallbackHistory = useAppStore((state) => state.history)
   const [sortBy, setSortBy] = useState<SortBy>('date')
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['scans', 'history'],
+    queryFn: () => fetchScans(1, 100),
+  })
+
+  const history = data?.items ?? fallbackHistory
 
   const sortedHistory = useMemo(() => {
     const copied = [...history]
@@ -34,6 +43,14 @@ function HistoryPage() {
     )
     return copied
   }, [history, sortBy])
+
+  if (isLoading) {
+    return (
+      <div className="mx-auto flex min-h-[68vh] w-full max-w-[900px] items-center justify-center rounded-xl border border-field-border bg-surface px-6 text-center text-text-secondary">
+        Loading scan history...
+      </div>
+    )
+  }
 
   if (!history.length) {
     return (

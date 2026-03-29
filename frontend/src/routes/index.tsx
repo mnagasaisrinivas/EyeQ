@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { ImageDropzone } from '../components/ImageDropzone'
 import { PatientForm, type FieldErrors, type TouchedFields } from '../components/PatientForm'
 import { SectionHeader } from '../components/SectionHeader'
-import { predictOCT } from '../lib/mockApi'
+import { createScan } from '../lib/api'
 import {
   imageSchema,
   normalizePatientDraft,
@@ -35,6 +35,7 @@ function NewScanPage() {
   const setPatient = useAppStore((state) => state.setPatient)
   const setImage = useAppStore((state) => state.setImage)
   const setResult = useAppStore((state) => state.setResult)
+  const addToHistory = useAppStore((state) => state.addToHistory)
 
   const [values, setValues] = useState<PatientFormDraft>(defaultValues)
   const [imageFile, setImageFile] = useState<File | null>(null)
@@ -52,7 +53,7 @@ function NewScanPage() {
     mutationFn: async () => {
       const patient = patientSchema.parse(normalizePatientDraft(values))
       const image = imageSchema.parse(imageFile)
-      return predictOCT(image, patient)
+      return createScan(patient, image)
     },
     onSuccess: (result) => {
       setPatient({
@@ -63,6 +64,7 @@ function NewScanPage() {
       })
       setImage(imageFile)
       setResult(result)
+      addToHistory(result)
       navigate({ to: '/results' })
     },
   })
