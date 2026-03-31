@@ -5,12 +5,13 @@ import type { PredictionBreakdown } from '../types'
 
 type ClassBreakdownProps = {
   breakdown: PredictionBreakdown[]
+  title?: string
   compact?: boolean
 }
 
 const delayByIndex = ['delay-0', 'delay-100', 'delay-200'] as const
 
-export function ClassBreakdown({ breakdown, compact }: ClassBreakdownProps) {
+export function ClassBreakdown({ breakdown, title = 'Class Probabilities', compact }: ClassBreakdownProps) {
   const [animate, setAnimate] = useState(false)
 
   useEffect(() => {
@@ -25,14 +26,14 @@ export function ClassBreakdown({ breakdown, compact }: ClassBreakdownProps) {
     <div>
       {!compact ? (
         <p className="font-mono text-[0.7rem] uppercase tracking-[0.2em] text-text-secondary">
-          Class Probabilities
+          {title}
         </p>
       ) : null}
 
       <div className={compact ? 'space-y-2.5' : 'mt-3 space-y-3'}>
         {breakdown.map((entry, index) => (
           <div key={entry.label}>
-            <div className="mb-1.5 flex items-center justify-between text-xs">
+             <div className="mb-1.5 flex items-center justify-between text-xs">
               <span className="font-mono uppercase tracking-[0.14em] text-text-secondary">
                 {entry.label}
               </span>

@@ -1,22 +1,27 @@
-import type { PatientFormValues, PredictionResult } from '../types'
-import type { PredictionLabel } from '../types'
-
-type ApiClassProbability = {
-  label: string
-  probability: number
-}
+import type {
+  AMDProbabilities,
+  LLMAnalysis,
+  PatientFormValues,
+  PredictionResult,
+  PredictionLabel,
+  StageProbabilities,
+  VisibilityProbability,
+} from '../types'
 
 type ApiScan = {
   id: string
   patient_name: string
   patient_id: string
   age: number
-  gender: 'Male' | 'Female' | 'Other'
-  eye_examined: 'Left' | 'Right' | 'Both'
+  gender: 'MALE' | 'FEMALE' | 'OTHER'
+  eye_examined: 'LEFT' | 'RIGHT' | 'BOTH'
   scan_date: string
-  prediction: string
+  prediction: 'NORMAL' | 'DRUSEN' | 'DME' | 'CNV'
   confidence: number
-  class_breakdown: ApiClassProbability[]
+  amd_result: AMDProbabilities
+  stage_result: StageProbabilities
+  visibility_result: VisibilityProbability
+  llm_analysis?: LLMAnalysis
   oct_image_url: string
   created_at: string
 }
@@ -31,50 +36,61 @@ type PaginatedScansResponse = {
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
 function toPredictionResult(scan: ApiScan): PredictionResult {
-  const isPredictionLabel = (value: string): value is PredictionLabel =>
-    value === 'Normal' || value === 'Dry AMD' || value === 'Wet AMD'
+  const mapPrediction = (value: ApiScan['prediction']): PredictionLabel => {
+    switch (value) {
+      case 'NORMAL':
+        return 'Normal'
+      case 'DRUSEN':
+        return 'Drusen'
+      case 'DME':
+        return 'DME'
+      case 'CNV':
+        return 'CNV'
+      default:
+        return 'Normal'
+    }
+  }
 
-  const normalizedPrediction =
-    isPredictionLabel(scan.prediction)
-      ? scan.prediction
-      : 'Normal'
+  const amd = scan.amd_result ?? { NORMAL: 0, DRUSEN: 0, DME: 0, CNV: 0 }
+  const stage = scan.stage_result ?? { BEGINNER: 0, INTERMEDIATE: 0, ADVANCED: 0 }
+  const visibility = scan.visibility_result ?? { VISIBILITY: 0 }
 
-  const normalizedBreakdown = scan.class_breakdown
-    .map((entry) => {
-      if (isPredictionLabel(entry.label)) {
-        return {
-          label: entry.label as PredictionLabel,
-          probability: entry.probability,
-        }
-      }
-
-      return null
-    })
-    .filter((entry): entry is PredictionResult['classBreakdown'][number] => entry !== null)
-
-  const breakdown: PredictionResult['classBreakdown'] =
-    normalizedBreakdown.length > 0
-      ? normalizedBreakdown
-      : [
-          { label: 'Normal', probability: 0 },
-          { label: 'Dry AMD', probability: 0 },
-          { label: 'Wet AMD', probability: 0 },
-        ]
+  const classBreakdown: PredictionResult['classBreakdown'] = [
+    { label: 'Normal', probability: amd.NORMAL * 100 },
+    { label: 'Drusen', probability: amd.DRUSEN * 100 },
+    { label: 'DME', probability: amd.DME * 100 },
+    { label: 'CNV', probability: amd.CNV * 100 },
+  ]
 
   return {
     id: scan.id,
     patientName: scan.patient_name,
     patientId: scan.patient_id,
     age: scan.age,
-    gender: scan.gender,
-    eyeExamined: scan.eye_examined,
+    gender: mapGender(scan.gender),
+    eyeExamined: mapEye(scan.eye_examined),
     scanDate: scan.scan_date,
-    prediction: normalizedPrediction,
-    confidence: scan.confidence,
-    classBreakdown: breakdown,
+    prediction: mapPrediction(scan.prediction),
+    confidence: scan.confidence * 100,
+    classBreakdown,
+    stageBreakdown: stage,
+    visibility,
+    llmAnalysis: scan.llm_analysis ?? null,
     octImageUrl: scan.oct_image_url,
     timestamp: scan.created_at,
   }
+}
+
+function mapGender(value: ApiScan['gender']) {
+  if (value === 'FEMALE') return 'Female'
+  if (value === 'MALE') return 'Male'
+  return 'Other'
+}
+
+function mapEye(value: ApiScan['eye_examined']) {
+  if (value === 'LEFT') return 'Left'
+  if (value === 'RIGHT') return 'Right'
+  return 'Both'
 }
 
 export async function createScan(
@@ -87,7 +103,8 @@ export async function createScan(
   formData.append('age', String(patient.age))
   formData.append('gender', patient.gender)
   formData.append('eye_examined', patient.eyeExamined)
-  formData.append('scan_date', patient.scanDate)
+  const isoDate = new Date(patient.scanDate).toISOString()
+  formData.append('scan_date', isoDate)
   formData.append('oct_image', file)
 
   const response = await fetch(`${API_BASE}/api/v1/scans/`, {

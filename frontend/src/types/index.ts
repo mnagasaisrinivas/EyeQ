@@ -1,6 +1,29 @@
 export type Gender = 'Male' | 'Female' | 'Other'
 export type EyeExamined = 'Left' | 'Right' | 'Both'
-export type PredictionLabel = 'Normal' | 'Dry AMD' | 'Wet AMD'
+export type PredictionLabel = 'Normal' | 'Drusen' | 'DME' | 'CNV'
+
+export type AMDProbabilities = {
+  NORMAL: number
+  DRUSEN: number
+  DME: number
+  CNV: number
+}
+
+export type StageProbabilities = {
+  BEGINNER: number
+  INTERMEDIATE: number
+  ADVANCED: number
+}
+
+export type VisibilityProbability = {
+  VISIBILITY: number
+}
+
+export type LLMAnalysis = {
+  diagnosis: string
+  treatment: string
+  summary: string
+} | null
 
 export type PatientFormValues = {
   patientName: string
@@ -36,6 +59,9 @@ export type PredictionResult = {
   prediction: PredictionLabel
   confidence: number
   classBreakdown: PredictionBreakdown[]
+  stageBreakdown: StageProbabilities
+  visibility: VisibilityProbability
+  llmAnalysis: LLMAnalysis
   octImageUrl: string
   timestamp: string
 }

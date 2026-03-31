@@ -10,7 +10,9 @@
   --color-text-primary: #f0f0f0;
   --color-text-secondary: #8a8fa8;
   --color-success: #22c55e;
+  --color-warning: #f59e0b;
   --color-danger: #ef4444;
+  --color-info: #38bdf8;
   --font-sans: 'Outfit', sans-serif;
   --font-mono: 'IBM Plex Mono', monospace;
   --animate-page-enter: page-enter 250ms ease-out;

@@ -1,3 +1,4 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +11,7 @@ class Settings(BaseSettings):
     minio_bucket_name: str = "eyeq-scans"
     minio_use_ssl: bool = False
     inference_url: str = "http://inference:8001"
+    GROQ_API_KEY: SecretStr | None = None
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

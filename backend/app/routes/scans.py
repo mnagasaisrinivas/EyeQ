@@ -1,11 +1,12 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
-from ..schemas import PaginatedScans, ScanCreate, ScanListItem, ScanResponse
+from ..schemas import EyeEnum, GenderEnum, PaginatedScans, ScanCreate, ScanResponse
 from ..services import scan_service
-
 
 router = APIRouter(prefix="/api/v1/scans", tags=["scans"])
 
@@ -31,14 +32,20 @@ async def create_scan(
         raise HTTPException(status_code=413, detail="Image must be under 10MB")
 
     try:
+        parsed_scan_date = datetime.fromisoformat(scan_date)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="scan_date must be ISO format")
+
+    try:
         form_data = ScanCreate(
             patient_name=patient_name,
             patient_id=patient_id,
             age=age,
-            gender=gender,
-            eye_examined=eye_examined,
-            scan_date=scan_date,
+            gender=GenderEnum(gender.upper()),
+            eye_examined=EyeEnum(eye_examined.upper()),
+            scan_date=parsed_scan_date,
         )
+
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=exc.errors()) from exc
 
@@ -66,11 +73,11 @@ async def list_scans(
     )
 
 
-@router.get("/patient/{patient_id}", response_model=list[ScanListItem])
+@router.get("/patient/{patient_id}", response_model=list[ScanResponse])
 async def get_patient_scans(
     patient_id: str,
     db: AsyncSession = Depends(get_db),
-) -> list[ScanListItem]:
+) -> list[ScanResponse]:
     return await scan_service.get_patient_scans(db=db, patient_id=patient_id)
 
 

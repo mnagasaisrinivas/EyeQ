@@ -6,29 +6,40 @@ export const predictionMeta: Record<
     textClass: string
     bgClass: string
     borderClass: string
+    iconBg?: string
   }
 > = {
   Normal: {
     textClass: 'text-success',
     bgClass: 'bg-success/15',
     borderClass: 'border-success/55',
+    iconBg: 'bg-success/20',
   },
-  'Dry AMD': {
+  Drusen: {
     textClass: 'text-accent',
     bgClass: 'bg-accent/15',
     borderClass: 'border-accent/55',
+    iconBg: 'bg-accent/20',
   },
-  'Wet AMD': {
+  DME: {
+    textClass: 'text-warning',
+    bgClass: 'bg-warning/15',
+    borderClass: 'border-warning/55',
+    iconBg: 'bg-warning/20',
+  },
+  CNV: {
     textClass: 'text-danger',
     bgClass: 'bg-danger/15',
     borderClass: 'border-danger/55',
+    iconBg: 'bg-danger/20',
   },
 }
 
 export const probabilityBarColors: Record<PredictionLabel, string> = {
   Normal: 'bg-success',
-  'Dry AMD': 'bg-accent',
-  'Wet AMD': 'bg-danger',
+  Drusen: 'bg-accent',
+  DME: 'bg-warning',
+  CNV: 'bg-danger',
 }
 
 export function formatDate(date: string) {

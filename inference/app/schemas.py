@@ -1,14 +1,24 @@
-from typing import Literal
-
 from pydantic import BaseModel
 
 
-class ClassProbability(BaseModel):
-    label: str
-    probability: float
+class AMDProbabilities(BaseModel):
+    NORMAL: float
+    DRUSEN: float
+    DME: float
+    CNV: float
+
+
+class StageProbabilities(BaseModel):
+    BEGINNER: float
+    INTERMEDIATE: float
+    ADVANCED: float
+
+
+class VisibilityProbabilities(BaseModel):
+    VISIBILITY: float
 
 
 class InferenceResponse(BaseModel):
-    prediction: Literal["Normal", "Dry AMD", "Wet AMD"]
-    confidence: float
-    class_breakdown: list[ClassProbability]
+    amd_result: AMDProbabilities
+    stage_result: StageProbabilities
+    visibility_result: VisibilityProbabilities

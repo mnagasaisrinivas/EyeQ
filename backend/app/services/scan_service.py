@@ -1,4 +1,3 @@
-import json
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -6,9 +5,20 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Scan
-from ..schemas import PaginatedScans, ScanCreate, ScanListItem, ScanResponse
+from ..schemas import (
+    AMDProbabilities,
+    EyeEnum,
+    GenderEnum,
+    LLMAnalysis,
+    PaginatedScans,
+    ScanCreate,
+    ScanResponse,
+    StageProbabilities,
+    VisibilityProbabilities,
+)
 from ..storage import storage
 from .inference_client import run_inference
+from .llm_service import generate_analysis
 
 
 async def create_scan(
@@ -23,7 +33,21 @@ async def create_scan(
     object_key = f"scans/{scan_id}/{safe_name}"
 
     storage.upload(image_bytes, object_key, content_type=content_type)
+
     result = await run_inference(image_bytes)
+
+    amd_probs = result.amd_result.model_dump()
+    prediction, confidence = max(amd_probs.items(), key=lambda item: item[1])
+
+    stage_result = result.stage_result.model_dump()
+    visibility_result = result.visibility_result.model_dump()
+
+    llm_analysis: LLMAnalysis | None = None
+    try:
+        llm_analysis = generate_analysis(result)
+    except Exception:
+        print("LLM analysis failed")
+        llm_analysis = None
 
     scan = Scan(
         id=scan_id,
@@ -33,9 +57,19 @@ async def create_scan(
         gender=form_data.gender,
         eye_examined=form_data.eye_examined,
         scan_date=form_data.scan_date,
-        prediction=result["prediction"],
-        confidence=result["confidence"],
-        class_breakdown=json.dumps(result["class_breakdown"]),
+        prediction=prediction,
+        confidence=confidence,
+        amd_normal=amd_probs["NORMAL"],
+        amd_drusen=amd_probs["DRUSEN"],
+        amd_dme=amd_probs["DME"],
+        amd_cnv=amd_probs["CNV"],
+        stage_beginner=stage_result["BEGINNER"],
+        stage_intermediate=stage_result["INTERMEDIATE"],
+        stage_advanced=stage_result["ADVANCED"],
+        visibility=float(visibility_result["VISIBILITY"]),
+        llm_diagnosis=llm_analysis.diagnosis if llm_analysis else None,
+        llm_treatment=llm_analysis.treatment if llm_analysis else None,
+        llm_summary=llm_analysis.summary if llm_analysis else None,
         oct_image_key=object_key,
     )
 
@@ -71,7 +105,7 @@ async def list_scans(
     )
     rows = (await db.execute(data_stmt)).scalars().all()
 
-    items = [_to_list_item(scan) for scan in rows]
+    items = [_to_response(scan) for scan in rows]
 
     return PaginatedScans(items=items, total=total, page=page, page_size=page_size)
 
@@ -92,21 +126,21 @@ async def delete_scan(db: AsyncSession, scan_id: str) -> bool:
     await db.commit()
 
     try:
-        storage.delete(scan.oct_image_key)
+        storage.delete(str(scan.oct_image_key))
     except Exception:
         pass
 
     return True
 
 
-async def get_patient_scans(db: AsyncSession, patient_id: str) -> list[ScanListItem]:
+async def get_patient_scans(db: AsyncSession, patient_id: str) -> list[ScanResponse]:
     stmt = (
         select(Scan)
         .where(Scan.patient_id == patient_id)
         .order_by(Scan.created_at.desc())
     )
     rows = (await db.execute(stmt)).scalars().all()
-    return [_to_list_item(scan) for scan in rows]
+    return [_to_response(scan) for scan in rows]
 
 
 def _to_response(scan: Scan) -> ScanResponse:
@@ -115,30 +149,31 @@ def _to_response(scan: Scan) -> ScanResponse:
         patient_name=scan.patient_name,
         patient_id=scan.patient_id,
         age=scan.age,
-        gender=scan.gender,
-        eye_examined=scan.eye_examined,
+        gender=GenderEnum(scan.gender),
+        eye_examined=EyeEnum(scan.eye_examined),
         scan_date=scan.scan_date,
         prediction=scan.prediction,
-        confidence=scan.confidence,
-        class_breakdown=json.loads(scan.class_breakdown),
-        oct_image_url=_public_image_url(scan.oct_image_key),
-        created_at=scan.created_at,
-    )
-
-
-def _to_list_item(scan: Scan) -> ScanListItem:
-    return ScanListItem(
-        id=scan.id,
-        patient_name=scan.patient_name,
-        patient_id=scan.patient_id,
-        age=scan.age,
-        gender=scan.gender,
-        eye_examined=scan.eye_examined,
-        scan_date=scan.scan_date,
-        prediction=scan.prediction,
-        confidence=scan.confidence,
-        class_breakdown=json.loads(scan.class_breakdown),
-        oct_image_url=_public_image_url(scan.oct_image_key),
+        confidence=float(scan.confidence),
+        amd_result=AMDProbabilities(
+            NORMAL=scan.amd_normal,
+            DRUSEN=scan.amd_drusen,
+            DME=scan.amd_dme,
+            CNV=scan.amd_cnv,
+        ),
+        stage_result=StageProbabilities(
+            BEGINNER=scan.stage_beginner,
+            INTERMEDIATE=scan.stage_intermediate,
+            ADVANCED=scan.stage_advanced,
+        ),
+        visibility_result=VisibilityProbabilities(VISIBILITY=scan.visibility),
+        llm_analysis=LLMAnalysis(
+            diagnosis=scan.llm_diagnosis or "",
+            treatment=scan.llm_treatment or "",
+            summary=scan.llm_summary or "",
+        )
+        if any([scan.llm_diagnosis, scan.llm_treatment, scan.llm_summary])
+        else None,
+        oct_image_url=_public_image_url(str(scan.oct_image_key)),
         created_at=scan.created_at,
     )
 
